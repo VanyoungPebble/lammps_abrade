@@ -4091,10 +4091,16 @@ void FixRigidAbrade::setup_bodies_static()
     // Setting the mass of each body
     body[ibody].mass = body[ibody].volume * density;
     
-    if (equalise_surface_flag) {
+    // initial volume: the volume at the end of the first setup
+    //   every call during the first setup overwrites it, so the last one
+    //   wins, which includes the call at the end of equalise_surface()
+    //   later runs (reinit yes) keep it, so abraded_volume keeps adding up
+    //   readfile() runs after this and replaces it with the infile value
+    // (it used to be set only with equalise, otherwise it was never set)
+    if (!setupflag) {
       body[ibody].initial_volume = body[ibody].volume;
     }
-    
+
     body[ibody].abraded_volume = body[ibody].initial_volume - body[ibody].volume;
 
     // Positioning the owning atom at the COM
