@@ -202,7 +202,10 @@ FixRigidAbrade::FixRigidAbrade(LAMMPS *lmp, int narg, char **arg) :
   langflag = 0;
   inpfile = nullptr;
   onemols = nullptr;
-  reinitflag = 1;
+  // reinit is off by default (on in rigid/small): the offset state, the
+  // equalise step and the remesh threshold cannot be recomputed from the
+  // atoms between runs
+  reinitflag = 0;
 
   tstat_flag = 0;
   pstat_flag = 0;
@@ -789,10 +792,15 @@ void FixRigidAbrade::setup_pre_neighbor()
       // These angles are made available once the initial neighborlist is built and neighbor->build_topology() is called. 
       setup_bodies();
       
-      // if starting from a restart file then atoms need to be displaced 
-      // outwards from their COM to allign with the icosohedra vertices 
+      // if the atoms are currently offset inwards, they need to be displaced
+      // outwards from their COM to allign with the icosohedra vertices
+      // before the body properties are recomputed:
+      //   setupflag: this fix has already offset them in an earlier setup
+      //     (a later run with reinit yes), whatever the timestep is
+      //   ntimestep > 0: first setup, assumed to start from a restart file
+      //     written by a run with offset
       // Preneighbor is called to update image flags
-      if ((update->ntimestep > 0) && offset_flag) {
+      if (offset_flag && (setupflag || (update->ntimestep > 0))) {
         offset_setup_bodies_static();
         pre_neighbor();
       }
@@ -814,7 +822,9 @@ void FixRigidAbrade::setup_post_neighbor()
     areas_and_normals();
     
     // process equalise surface optional keyword
-    if (initial_remesh_flag && update->ntimestep == 0) {
+    // only in the first setup: a later run with reinit yes that starts at
+    // step 0 would otherwise equalise (remove atoms) again
+    if (initial_remesh_flag && !setupflag && update->ntimestep == 0) {
 
       // allocating a temporary array for use in equalise_surface()
       // equalise_surface_array[i][average_surface_area, sum_area_minus_average_sq, variance_normalised, old variance]
