@@ -171,6 +171,13 @@ if that is needed. When using the *infile* keyword, *reinit* is set to *no*.
 When applying gravitational forces to *rigid/abrade* bodies using the :doc:`fix gravity <fix_gravity>` command, the *gravity* keyword should also be used. Additionally, the :doc:`fix gravity <fix_gravity>` command
 should not include any atoms in rigid bodies. In contrast to the *rigid/small* style, there is no restriction on using bodies with overlap between the constituent atoms.
 
+.. note::
+
+   As in *rigid/small*, the setup at the start of each :doc:`run <run>` command sums only the atom forces on each body. The
+   gravity and Langevin forces are therefore missing from the first half-step
+   velocity update of every run and from body forces output at the start of a run. The missing impulse per run is
+   dt/2 times these forces, which is negligible for a single run or a few runs, but grows with the number of run commands.
+
 When restarting a simulation from a restart file, the *infile* keyword should be used with the corresponding .rigid restart file. This allows the velocity, angular momentum, and 
 total abraded volume of the rigid bodies to be conserved between simulations. The .rigid file also stores cumulative 
 per-atom data such as the total displacement amount. If no .rigid file is provided through the *infile* keyword when using the :doc:`read_restart <read_restart>` command, 
