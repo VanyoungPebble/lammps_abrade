@@ -3944,6 +3944,8 @@ void FixRigidAbrade::setup_bodies()
     // Initally setting all bodies to have been abraded at t = 0 so that they are correctly communicated and processed during setup_bodies() and setup_bodies_static()
     body[ibody].abraded_flag = 1;
     body[ibody].remesh_atom = 0;
+    // only set to 1 when the offset keyword is used, so keep it defined otherwise
+    body[ibody].body_offset_flag = 0;
   }
   proc_abraded_flag = 1;
 
