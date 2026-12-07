@@ -178,6 +178,13 @@ The *drag* keyword names a :doc:`fix hydro/drag <fix_hydro_drag>` command that a
 The fix is called every timestep after the atom forces have been summed and the Langevin and gravity forces have been added, and its forces are added to the
 center-of-mass force of each body only, never to the per-atom forces, so they do not drive abrasion. A warning is printed if a fix hydro/drag is defined but not named by the *drag* keyword, and if *drag* is used without the *offset* keyword, since fix hydro/drag then overestimates the projected area.
 
+.. note::
+
+   As in *rigid/small*, the setup at the start of each :doc:`run <run>` command sums only the atom forces on each body. The
+   gravity and Langevin forces are therefore missing from the first half-step
+   velocity update of every run and from body forces output at the start of a run. The missing impulse per run is
+   dt/2 times these forces, which is negligible for a single run or a few runs, but grows with the number of run commands.
+
 When restarting a simulation from a restart file, the *infile* keyword should be used with the corresponding .rigid restart file. This allows the velocity, angular momentum, and 
 total abraded volume of the rigid bodies to be conserved between simulations. The .rigid file also stores cumulative 
 per-atom data such as the total displacement amount. If no .rigid file is provided through the *infile* keyword when using the :doc:`read_restart <read_restart>` command, 
