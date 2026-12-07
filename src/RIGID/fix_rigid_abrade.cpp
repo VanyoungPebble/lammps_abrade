@@ -804,7 +804,7 @@ void FixRigidAbrade::setup_post_neighbor()
       }
 
       // Collect the global value
-      MPI_Allreduce(&local_min_area_atom, &remesh_area_threshold_atom, 1, MPI_DOUBLE_INT, MPI_MINLOC, world);
+      MPI_Allreduce(&local_min_area_atom, &remesh_area_threshold_atom, 1, MPI_DOUBLE, MPI_MIN, world);
      
       // printing remeshing criteria to the user
       if (me == 0){
