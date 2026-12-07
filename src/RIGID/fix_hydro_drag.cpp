@@ -310,10 +310,12 @@ void FixHydroDrag::add_body_forces(FixRigidAbrade *rigid)
     // atom radius correction: the hull of the atom centres grown outwards
     // by the atom radius r has the exact area A + P*r + pi*r^2
     // (A = hull area, P = hull perimeter; assumes one radius per body)
-    // NOTE: always applied, independent of the offset keyword of
-    //   fix rigid/abrade; without offset the body volume and surface area
-    //   are computed from the atom centres, so this may need to be linked
-    //   to offset later
+    // this assumes the offset keyword of fix rigid/abrade: d and phi come
+    //   from the body volume and surface area, i.e. the template mesh, and
+    //   offset moves the atom centres inwards by r, so growing their hull
+    //   by r gives back the outline of that same mesh
+    //   without offset the atom centres sit on the mesh and A_perp is too
+    //   large (about 1/3 for the example sphere); fix rigid/abrade warns
 
     const double r = bd.rmax;
     const double aperp = area + perimeter * r + MY_PI * r * r;

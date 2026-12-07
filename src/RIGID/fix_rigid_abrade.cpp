@@ -716,6 +716,14 @@ void FixRigidAbrade::init()
     if (!utils::strmatch(ifix->style, "^hydro/drag"))
       error->all(FLERR, "Fix rigid/abrade drag fix ID {} is not a hydro/drag fix style", id_drag);
     fix_drag = dynamic_cast<FixHydroDrag *>(ifix);
+
+    // hydro/drag grows the hull of the atom centres by the atom radius,
+    // which matches the body volume only if the atoms are offset inwards
+
+    if (!offset_flag && comm->me == 0)
+      error->warning(FLERR,
+                     "Fix rigid/abrade drag without the offset keyword: fix hydro/drag "
+                     "will overestimate the projected area");
   }
 
   // checking to see if Newton on is specified such that angles are not double counted. 

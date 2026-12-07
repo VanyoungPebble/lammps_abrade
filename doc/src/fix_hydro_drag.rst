@@ -29,11 +29,11 @@ Examples
 .. code-block:: LAMMPS
 
    fix water all hydro/drag rho 1.0 nu 0.01 flow 50.0 0.0 0.0
-   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals drag water
+   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset drag water
 
    fix grav none gravity 981.0 vector 0 0 -1
    fix water all hydro/drag rho 1.0 nu 0.01 flow 50.0 0.0 0.0 buoyancy yes
-   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals gravity grav drag water
+   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset gravity grav drag water
 
 Description
 """""""""""
@@ -83,9 +83,15 @@ normal to the relative velocity, and the Qhull library computes the area *A*
 and perimeter *P* of their two-dimensional convex hull.  The atom radius
 *r* is then included exactly for the hull grown outwards by *r*:
 :math:`A_\perp = A + P r + \pi r^2`, with *r* the largest radius of the
-body's surface atoms.  This correction is always applied, independent of
-the *offset* keyword of fix rigid/abrade.  For a non-convex body the convex
-hull overestimates the silhouette.
+body's surface atoms.  This correction assumes that fix rigid/abrade uses
+its *offset* keyword: :math:`d` and :math:`\Phi` come from the body volume
+and surface area, which are computed from the triangulated surface, and
+*offset* moves the surface atoms inwards by their radius, so the grown hull
+matches the outline of that same surface.  Without *offset* the atom
+centers lie on the surface, :math:`A_\perp` is too large and
+:math:`\Phi_\perp` too small (for a sphere of 387 atoms, :math:`\Phi_\perp`
+= 0.75 instead of 0.99), and fix rigid/abrade prints a warning.  For a
+non-convex body the convex hull overestimates the silhouette.
 
 With *buoyancy* = *yes*, the force :math:`-\rho_f V \mathbf{g}` is also
 added to each body, using the gravity vector that fix rigid/abrade obtains
@@ -125,7 +131,8 @@ is only enabled if LAMMPS was built with that package.  See the
 :doc:`Build package <Build_package>` page for more info.
 
 This fix only works through the *drag* keyword of
-:doc:`fix rigid/abrade <fix_rigid_abrade>`.  It currently supports only a
+:doc:`fix rigid/abrade <fix_rigid_abrade>`, which should also use its
+*offset* keyword (see above).  It currently supports only a
 single MPI process.  It requires atoms with a radius.  The fluid velocity is
 uniform and steady; lift forces, torques and velocity profiles are not
 included.

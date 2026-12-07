@@ -67,7 +67,7 @@ Examples
    fix 1 particles rigid/abrade 1e10 0.25 8 molecule 
    fix 1 particles rigid/abrade 1e20 0.4 10 molecule normals stationary   
    fix 1 all rigid/abrade ${H} 0.25 8 molecule normals gravity 1
-   fix 1 all rigid/abrade ${H} 0.25 8 molecule normals gravity 1 drag water
+   fix 1 all rigid/abrade ${H} 0.25 8 molecule normals offset gravity 1 drag water
    fix 1 all rigid/abrade ${H} 0.25 ${density} molecule remesh 0.95 equalise  
    fix 1 all rigid/abrade ${H} 0.25 ${density} molecule offset langevin 5e19 1e20 1e-2 1111 
 
@@ -168,7 +168,7 @@ should not include any atoms in rigid bodies. In contrast to the *rigid/small* s
 
 The *drag* keyword names a :doc:`fix hydro/drag <fix_hydro_drag>` command that adds a hydrodynamic drag force, and optionally a buoyancy force, to each body.
 The fix is called every timestep after the atom forces have been summed and the Langevin and gravity forces have been added, and its forces are added to the
-center-of-mass force of each body only, never to the per-atom forces, so they do not drive abrasion. A warning is printed if a fix hydro/drag is defined but not named by the *drag* keyword.
+center-of-mass force of each body only, never to the per-atom forces, so they do not drive abrasion. A warning is printed if a fix hydro/drag is defined but not named by the *drag* keyword, and if *drag* is used without the *offset* keyword, since fix hydro/drag then overestimates the projected area.
 
 When restarting a simulation from a restart file, the *infile* keyword should be used with the corresponding .rigid restart file. This allows the velocity, angular momentum, and 
 total abraded volume of the rigid bodies to be conserved between simulations. The .rigid file also stores cumulative 
