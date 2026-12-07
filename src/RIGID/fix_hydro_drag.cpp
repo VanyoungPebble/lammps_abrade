@@ -278,12 +278,24 @@ void FixHydroDrag::add_body_forces(FixRigidAbrade *rigid)
     // shape factors from the body volume and surface area,
     // both kept up to date by fix rigid/abrade after abrasion
     // d = diameter of the sphere with the same volume
-    // phi = sphericity, clamped to <= 1: mesh round-off can push it slightly
-    //   above 1, and then -log10(phi) < 0 would make the drag formula NaN
+    // phi = sphericity
+    // a closed, outward-oriented mesh always has volume > 0 and phi < 1
+    //   (isoperimetric inequality: a sphere has the smallest surface area
+    //   for its volume; round-off is far too small to change that)
+    // anything else means a broken mesh and would make the drag formula
+    //   inf or NaN (phi > 1: pow of a negative number; V <= 0: d <= 0),
+    //   so stop with an error instead of clamping
+    // the tests are written as !(x > 0) so that NaN values fail them too
 
     const double d = cbrt(6.0 * b.volume / MY_PI);
-    double phi = MY_PI * d * d / b.surface_area;
-    if (phi > 1.0) phi = 1.0;
+    const double phi = MY_PI * d * d / b.surface_area;
+    if (!(b.volume > 0.0) || !(b.surface_area > 0.0) || !(phi <= 1.0))
+      error->one(FLERR,
+                 "Fix hydro/drag: rigid body {} has an invalid surface mesh "
+                 "(volume {}, surface area {}, sphericity {}); volume and surface area "
+                 "must be > 0 and sphericity <= 1, so the mesh may be open, "
+                 "inward-oriented or self-intersecting",
+                 atom->tag[b.ilocal], b.volume, b.surface_area, phi);
 
     // local output row for this body:
     //   1 body ID (atom ID of its COM atom), 2 |u_rel|, 3 Re, 4 C_D,

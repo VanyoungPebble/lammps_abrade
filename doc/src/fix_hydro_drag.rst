@@ -63,7 +63,11 @@ to the body center of mass, the volume-equivalent sphere diameter
 :math:`d = (6V/\pi)^{1/3}`, the sphericity :math:`\Phi = \pi d^2/S` and the
 crosswise sphericity :math:`\Phi_\perp = (\pi d^2/4)/A_\perp`.  The volume
 *V* and surface area *S* are those computed by fix rigid/abrade, and are
-updated when a body abrades.  :math:`\Phi` is clamped to at most 1.  The force
+updated when a body abrades.  A closed surface mesh with outward normals
+always has :math:`V > 0` and :math:`\Phi < 1`; if a body has
+:math:`V \le 0`, :math:`S \le 0` or :math:`\Phi > 1` (an open,
+inward-oriented or self-intersecting mesh), this fix stops with an error
+instead of computing an invalid force.  The force
 
 .. math::
 
