@@ -1400,7 +1400,9 @@ void FixRigidAbrade::areas_and_normals()
       // Only processing properties relevant to bodies which have abraded and changed shape
       if (atom2body[i] < 0) continue;
       if (!body[atom2body[i]].abraded_flag) continue;
-      body[atom2body[i]].body_offset_flag = 1;
+      // mark the body to be offset inwards again by offset_vertices_inwards(),
+      // which is only called with the offset keyword
+      if (offset_flag) body[atom2body[i]].body_offset_flag = 1;
 
       vertexdata[i][0] = 0.0;    // x normal
       vertexdata[i][1] = 0.0;    // y normal
@@ -1948,7 +1950,7 @@ void FixRigidAbrade::offset_vertices_inwards(){
 
     Body *b = &body[atom2body[i]];
 
-    // offsetting atoms outwards towards the COM by the atoms radius  
+    // offsetting atoms inwards towards the COM by the atoms radius  
     len_i = MathExtra::len3(displace[i]);
     displace[i][0] = displace[i][0] * (1.0 - radius[i]/len_i);
     displace[i][1] = displace[i][1] * (1.0 - radius[i]/len_i);
@@ -2016,7 +2018,7 @@ void FixRigidAbrade::offset_vertices_outwards(){
 
     Body *b = &body[atom2body[i]];
 
-    // offsetting atoms outwards towards the COM by the atoms radius  
+    // offsetting atoms outwards away from the COM by the atoms radius  
     len_i = MathExtra::len3(displace[i]);
     displace[i][0] = displace[i][0] * (1.0 + radius[i]/len_i);
     displace[i][1] = displace[i][1] * (1.0 + radius[i]/len_i);
@@ -2874,16 +2876,16 @@ void FixRigidAbrade::final_integrate()
   comm->reverse_comm(this, 1);
 
   // clear for ghost bodies so that they are not doubly counted on the following timesteps
-  // also check if any abrasion has occured to any stored bodies
+  // (post_force() also clears them before accumulating, this keeps them clean in between)
+  for (int ibody = nlocal_body; ibody < (nlocal_body + nghost_body); ibody++)
+    body[ibody].wear_energy = 0.0;
+
+  // check if any abrasion has occured to any stored bodies
   for (int ibody = 0; ibody < (nlocal_body + nghost_body); ibody++) {
-    
     if (body[ibody].abraded_flag) {
       proc_abraded_flag = 1;
       break;
-      }
-    
-    if (ibody < nlocal_body) continue;
-    body[ibody].wear_energy = 0.0;
+    }
   }
 
   MPI_Allreduce(&proc_abraded_flag, &global_abraded_flag, 1, MPI_INT, MPI_SUM, world);
@@ -3772,7 +3774,7 @@ void FixRigidAbrade::offset_setup_bodies_static() {
     dx[1] = unwrap[i][1] - unwrap[atom->map(bodytag[i])][1];
     dx[2] = unwrap[i][2] - unwrap[atom->map(bodytag[i])][2];
     
-    // offsetting atoms outwards towards the COM by the atoms radius  
+    // offsetting atoms outwards away from the COM by the atoms radius  
     len_i = MathExtra::len3(dx);
     x[i][0] += radius[i] * (dx[0]/len_i);
     x[i][1] += radius[i] * (dx[1]/len_i);
