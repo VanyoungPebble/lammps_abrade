@@ -70,13 +70,16 @@ timestep ${dt}
 fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0
 
 # "drag water" tells rigid/abrade to add the drag of fix "water" to each body
-fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals drag water
+# "offset" is needed with drag: hydro/drag takes d from the body volume (the
+# template mesh) and grows the hull of the atom centres by the atom radius,
+# which matches that mesh only if offset has moved the atoms inwards
+fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset drag water
 
 # To add gravity and buoyancy, define a gravity fix, reference it with the
 # gravity keyword of rigid/abrade, and switch buoyancy on:
 #   fix grav none gravity 981.0 vector 0 0 -1
 #   fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0 buoyancy yes
-#   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals gravity grav drag water
+#   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset gravity grav drag water
 
 ###############################################
 # Output
