@@ -181,7 +181,7 @@ center-of-mass force of each body only, never to the per-atom forces, so they do
 .. note::
 
    As in *rigid/small*, the setup at the start of each :doc:`run <run>` command sums only the atom forces on each body. The
-   gravity and Langevin forces are therefore missing from the first half-step
+   gravity, Langevin and *drag* forces are therefore missing from the first half-step
    velocity update of every run and from body forces output at the start of a run. The missing impulse per run is
    dt/2 times these forces, which is negligible for a single run or a few runs, but grows with the number of run commands.
 

@@ -115,7 +115,11 @@ center-of-mass atom), 2 :math:`|u|`, 3 *Re*, 4 :math:`C_D`, 5 :math:`\Phi`,
 velocity, columns 3, 4 and 6-10 are zero.  *Re* and :math:`C_D` are
 diagnostic only.  The values are those of the last timestep.  Because fix
 rigid/abrade first calls this fix in the first timestep, the local array
-has no rows at step 0 and the global vector is zero there.  Use a separate
+has no rows at step 0 and the global vector is zero there.  For the same
+reason the drag and buoyancy forces are missing from the first half-step
+velocity update of every run (see the note in
+:doc:`fix rigid/abrade <fix_rigid_abrade>`); this is negligible for a
+single run or a few runs.  Use a separate
 dump local for this fix: it cannot share one with computes such as
 :doc:`compute rigid/local_abrade <compute_rigid_local_abrade>` that have
 rows at step 0.
