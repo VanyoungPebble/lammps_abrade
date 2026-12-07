@@ -201,7 +201,10 @@ FixRigidAbrade::FixRigidAbrade(LAMMPS *lmp, int narg, char **arg) :
   langflag = 0;
   inpfile = nullptr;
   onemols = nullptr;
-  reinitflag = 1;
+  // reinit is off by default (on in rigid/small): the offset state, the
+  // equalise step and the remesh threshold cannot be recomputed from the
+  // atoms between runs
+  reinitflag = 0;
 
   tstat_flag = 0;
   pstat_flag = 0;

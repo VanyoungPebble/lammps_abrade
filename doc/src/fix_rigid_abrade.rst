@@ -160,6 +160,14 @@ used, surface atoms are offset towards their particle's center of mass by their 
 
    When restarting simulations from a restart file, or using subsequent :doc:`run <run>` commands, the *offset* command must be kept consistent to ensure that rigid-body properties are correctly calculated. 
 
+The *reinit* keyword determines whether the rigid-body properties are recomputed from the atoms at the start of every
+:doc:`run <run>` command (*yes*) or only at the start of the first run after this fix is defined (*no*). In contrast to
+*rigid/small*, the default is *no*: the offset of the surface atoms, the initial *equalise* step and the minimum
+associated area used as the *remesh* threshold are set up once and cannot be recomputed from the current atoms.
+With *no*, changes made to the atoms of the bodies between runs (e.g. with the :doc:`velocity <velocity>`,
+:doc:`set <set>` or :doc:`displace_atoms <displace_atoms>` commands) are not picked up by the bodies; use *reinit yes*
+if that is needed. When using the *infile* keyword, *reinit* is set to *no*.
+
 When applying gravitational forces to *rigid/abrade* bodies using the :doc:`fix gravity <fix_gravity>` command, the *gravity* keyword should also be used. Additionally, the :doc:`fix gravity <fix_gravity>` command
 should not include any atoms in rigid bodies. In contrast to the *rigid/small* style, there is no restriction on using bodies with overlap between the constituent atoms.
 
@@ -199,7 +207,7 @@ Related commands
 Default
 """""""
 
-none
+The default is *reinit* = *no*.
 
 ----------
 
