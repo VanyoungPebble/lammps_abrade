@@ -1,0 +1,155 @@
+# Validation test 10 for fix hydro/drag: shear lift in a velocity profile (flow table).
+# Run by validate_lift.py, which writes the table file next to this input
+# and may set (defaults in brackets):
+#   mode       static: six stationary gravels at different heights [static]
+#              moving: four gravels at different heights, free to move,
+#                      each with its own start velocity
+#   flowargs   arguments of the flow keyword ["table profile.txt dir 3 4"]
+#   options    the other hydro/drag keywords ["buoyancy no"]
+#              (no gravity here, so buoyancy, on by default, must be off;
+#              lift is on by default and cl defaults to 0.2)
+#   nsteps     steps to run [2]
+#   nout       output interval [1]
+# y is vertical; the flow direction is oblique in the horizontal xz plane.
+# Gravel_01 has volume pi/6 cm^3, so its volume-equivalent diameter is
+# d = 1 cm: the lift uses the fluid speeds at y_COM +- 0.5 cm.
+
+###############################################
+# Variable Definitions
+###############################################
+
+variable density equal 1.42                                 # Particle mass density [g/cm^3]
+variable H equal 0.001*(1e+10)                              # Indentation hardness [dyne/cm^2]
+
+# fluid: water in cgs units
+variable rho_f equal 1.0                                    # Fluid density [g/cm^3]
+variable nu_f equal 0.01                                    # Kinematic viscosity [cm^2/s]
+
+variable dt equal 1.0e-5                                    # s
+
+variable mode index static
+variable flowargs index "table profile.txt dir 3 4"
+variable options index "buoyancy no"
+variable nsteps index 2
+variable nout index 1
+
+###############################################
+# Initialisation
+###############################################
+
+units           cgs
+boundary        p p p
+atom_style      hybrid molecular sphere
+dimension       3
+newton          on
+
+region box block -6 6 -3 13 -3 3 units box
+create_box 4 box angle/types 1 extra/angle/per/atom 10
+
+angle_style zero
+angle_coeff *
+
+molecule G01 data.Gravel_01
+
+# static: bodies 1.6 cm apart in x (gravel radius < 0.73 cm), so no contacts
+#   flow table heights 0 0.25 0.5 1 2 4 8 (see validate_lift.py)
+#   y =  6.0  top and bottom inside one table segment (4-8)
+#   y =  2.0  top and bottom on both sides of the table height 2
+#   y =  7.8  top above the last table height, bottom inside
+#   y = -0.2  COM below the table (fluid speed 0, so no drag), top inside
+#   y = -1.5  whole body below the table: no lift
+#   y = 10.5  whole body above the table: u_T = u_B, no lift
+# moving: bodies 1.6 cm apart in y; they move less than 0.1 cm in y
+#   during the run, so no contacts
+
+if "${mode} == static" then &
+  "create_atoms 0 single -4.0  6.0 0.0 mol G01 2001 rotate  71.0 0.2 1.0 0.5 units box" &
+  "create_atoms 0 single -2.4  2.0 0.0 mol G01 2002 rotate 149.0 1.0 1.0 0.0 units box" &
+  "create_atoms 0 single -0.8  7.8 0.0 mol G01 2003 rotate  23.0 0.0 1.0 1.0 units box" &
+  "create_atoms 0 single  0.8 -0.2 0.0 mol G01 2004 rotate  97.0 1.0 0.0 1.0 units box" &
+  "create_atoms 0 single  2.4 -1.5 0.0 mol G01 2005 rotate 131.0 0.4 0.8 0.3 units box" &
+  "create_atoms 0 single  4.0 10.5 0.0 mol G01 2006 rotate  59.0 0.9 0.2 0.7 units box" &
+elif "${mode} == moving" &
+  "create_atoms 0 single  0.0  1.2 0.0 mol G01 2011 rotate  71.0 0.2 1.0 0.5 units box" &
+  "create_atoms 0 single  0.0  2.8 0.0 mol G01 2012 rotate 149.0 1.0 1.0 0.0 units box" &
+  "create_atoms 0 single  0.0  4.4 0.0 mol G01 2013 rotate  23.0 0.0 1.0 1.0 units box" &
+  "create_atoms 0 single  0.0  6.0 0.0 mol G01 2014 rotate  97.0 1.0 0.0 1.0 units box" &
+else &
+  "print 'mode must be static or moving'" &
+  "quit 1"
+
+group owning type 4
+group owned subtract all owning
+
+neighbor 0.2 multi
+comm_modify mode multi vel yes
+neigh_modify collection/type 2 *3, 4
+comm_modify cutoff/multi 1 0.0 cutoff/multi 2 5.0
+neigh_modify exclude molecule/intra all
+neigh_modify exclude group owning owned
+neigh_modify exclude molecule/inter owning
+
+# no contacts; the pair style is needed by rigid/abrade
+pair_style granular
+pair_coeff * * hertz 1e9 0.55 tangential linear_history 1e9 1.0 0.39 damping coeff_restitution limit_damping
+
+timestep ${dt}
+
+###############################################
+# Fix Definitions
+###############################################
+
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${flowargs} ${options}
+
+# static: stationary, the bodies do not move (u_rel = fluid velocity)
+# moving: start velocities [cm/s]; with flow direction (0.6, 0, 0.8):
+#   y = 1.2  at rest (slower than the fluid: lift up)
+#   y = 2.8  300 cm/s along the flow (faster than the fluid: lift down)
+#   y = 4.4  (30, 25, -40): vertical and lateral components
+#   y = 6.0  (-50, -20, 10): against the flow
+#   rigid/abrade takes the body velocity from the atom velocities in setup
+
+if "${mode} == static" then &
+  "fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset stationary drag water" &
+else &
+  "group m1 molecule 1" &
+  "group m2 molecule 2" &
+  "group m3 molecule 3" &
+  "group m4 molecule 4" &
+  "velocity m2 set 180.0 0.0 240.0 units box" &
+  "velocity m3 set 30.0 25.0 -40.0 units box" &
+  "velocity m4 set -50.0 -20.0 10.0 units box" &
+  "fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset drag water"
+
+###############################################
+# Output
+###############################################
+
+# per body: 1 body ID, 2 |u_rel|, 3 Re, 4 C_D, 5 phi, 6 phi_perp, 7 A_perp,
+#   8-10 drag force, 11 lift force (y), 12 u_T, 13 u_B
+dump drag all local ${nout} drag.dump f_water[1] f_water[2] f_water[3] f_water[4] &
+     f_water[5] f_water[6] f_water[7] f_water[8] f_water[9] f_water[10] &
+     f_water[11] f_water[12] f_water[13]
+dump_modify drag format float %.17g
+
+# per body: ID, mass, COM, COM velocity, COM force (fcm), volume
+compute body all rigid/local_abrade abrade id mass x y z vx vy vz fx fy fz volume
+dump body all local ${nout} body.dump c_body[1] c_body[2] c_body[3] c_body[4] c_body[5] &
+     c_body[6] c_body[7] c_body[8] c_body[9] c_body[10] c_body[11] c_body[12]
+dump_modify body format float %.17g
+
+# atom forces: lift and drag go onto the body COM only, so these stay 0
+dump atoms all custom ${nout} atoms.dump id fx fy fz
+dump_modify atoms format float %.17g
+
+# global vector: f_water[7] = total lift
+thermo_style custom step f_water[1] f_water[2] f_water[3] f_water[7]
+thermo_modify format float %.17g
+thermo ${nout}
+
+###############################################
+# Running Simulation
+###############################################
+
+# step 0 has no hydro/drag output (setup does not call hydro/drag)
+run ${nsteps}

@@ -1,0 +1,149 @@
+# MPI test for fix hydro/drag: the same run on several processor grids
+# must give the same drag on every body.
+# Run by validate_mpi.py, which sets these variables on the command line:
+#   px, py, pz   processor grid
+#   nsteps       number of steps
+#   layout       (optional) grid: regular grid (default)
+#                shift: grid with balance shift at the start and every
+#                       500 steps (fix balance), so the cuts move
+#                (comm_style tiled is not tested: fix rigid/abrade itself
+#                hangs with it, in a reverse comm in areas_and_normals() during
+#                setup, with or without fix hydro/drag)
+#   cut1         (optional) ghost cutoff of the surface atoms (collection 1);
+#                default 0 = the neighbor cutoff (~0.31 cm), as in the flume
+#                runs; 5.0 ghosts whole bodies, which fix hydro/drag must not
+#                need (the results must not change)
+# Six gravels (flume templates, same contact settings as the flume runs),
+# placed so that most of them cross a subdomain boundary of the 2x2x2 grid
+# (boundaries at x, y, z = 0 and the periodic box faces at +-4):
+#   1, 2  G01 on the x axis, moving towards each other: they collide, abrade
+#         and remesh; both cross y = 0 and z = 0, so they lie on 4 subdomains
+#   3     G01 across the periodic x face (COM just inside, a COM exactly on
+#         the upper box face is outside the box and not created)
+#   4     G01 inside one subdomain (control)
+#   5     G01 crossing z = 0 at 1000 cm/s: its COM atom moves to another
+#         subdomain, so the body changes owner after a neighbor rebuild
+#   6     G06 (d = 1.88 cm) across y = 0
+# The surface atoms are ghosted only within the neighbor cutoff (~0.31 cm),
+# so the owner of a body sees only part of it; the atoms of the rest must
+# be sent to it by fix hydro/drag.
+
+###############################################
+# Variable Definitions
+###############################################
+
+variable E equal 4.76*0.1
+variable poisson equal 0.4
+variable G equal ${E}/(2*(1+${poisson}))
+variable kn equal (4*${G}/(3*((1-${poisson}))))*(1e+10)
+variable kt equal (4*${G}/(2-${poisson}))*(1e+10)
+variable e equal 0.55
+variable xmu equal 0.39
+variable density equal 1.42
+variable H equal 0.001*(1e+10)
+variable rho_f equal 1.0
+variable nu_f equal 0.01
+variable u_f equal 200.0
+variable dt equal 1.0e-7
+# remesh threshold multiplier: higher than the flume (0.5) so that the
+# collision of bodies 1 and 2 removes atoms (remesh) within a short run
+variable remesh equal 0.95
+
+variable layout index grid
+variable cut1 index 0.0
+
+###############################################
+# Initialisation
+###############################################
+
+units           cgs
+boundary        p p p
+atom_style      hybrid molecular sphere
+dimension       3
+newton          on
+processors      ${px} ${py} ${pz}
+
+region box block -4 4 -4 4 -4 4 units box
+create_box 4 box angle/types 1 extra/angle/per/atom 10
+
+angle_style zero
+angle_coeff *
+
+molecule G01 data.Gravel_01
+molecule G06 data.Gravel_06
+
+create_atoms 0 single -0.85  0.0  0.0 mol G01 1001 rotate  71.0 0.2 1.0 0.5 units box
+create_atoms 0 single  0.85  0.0  0.0 mol G01 1002 rotate 149.0 1.0 1.0 0.0 units box
+create_atoms 0 single  3.95  2.0 -2.0 mol G01 1003 rotate  23.0 0.0 1.0 1.0 units box
+create_atoms 0 single -2.0  -2.0  2.0 mol G01 1004 rotate  97.0 1.0 0.0 1.0 units box
+create_atoms 0 single  2.0  -2.0 -0.1 mol G01 1005 rotate 131.0 0.4 0.8 0.3 units box
+create_atoms 0 single -2.2   0.0 -2.2 mol G06 1006 rotate  59.0 0.9 0.2 0.7 units box
+
+group owning type 4
+group owned subtract all owning
+
+velocity all set 0.0 0.0 0.0 units box
+group b1 molecule 1
+group b2 molecule 2
+group b4 molecule 4
+group b5 molecule 5
+velocity b1 set  1000.0 0.0 0.0 units box
+velocity b2 set -1000.0 0.0 0.0 units box
+velocity b4 set   300.0 0.0 0.0 units box
+velocity b5 set     0.0 0.0 1000.0 units box
+
+neighbor 0.2 multi
+comm_modify mode multi vel yes
+neigh_modify collection/type 2 *3, 4
+comm_modify cutoff/multi 1 ${cut1} cutoff/multi 2 5.0
+neigh_modify exclude molecule/intra all
+neigh_modify exclude group owning owned
+neigh_modify exclude molecule/inter owning
+
+pair_style granular
+pair_coeff * * hertz ${kn} ${e} tangential linear_history ${kt} 1.0 ${xmu} damping coeff_restitution limit_damping
+
+timestep ${dt}
+
+# static load balancing (before the rigid fix exists, the atoms just move)
+if "${layout} == shift" then "balance 1.0 shift xyz 20 1.0"
+
+###############################################
+# Fluid and rigid bodies
+###############################################
+
+# no gravity, so buoyancy (on by default) must be turned off
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0 buoyancy no
+fix abrade all rigid/abrade ${H} 0.25 ${density} molecule remesh ${remesh} normals offset drag water
+
+# dynamic load balancing (fix balance changes the box, so it must come after
+# the rigid fix)
+if "${layout} == shift" then "fix bal all balance 500 1.0 shift xyz 20 1.0"
+
+###############################################
+# Output
+###############################################
+
+# drag and atoms at steps 1-5 and every 500 steps; body state every step
+# (the abraded volume at the step before each output step tells whether
+# the body abraded at the output step, see validate_mpi.py)
+variable outstep equal stride2(0,${nsteps},500,1,5,1)
+
+thermo_style custom step atoms f_water[1] f_water[2] f_water[3]
+thermo_modify format float %.17g
+thermo 100
+
+dump drag all local 1 drag.dump f_water[1] f_water[2] f_water[3] f_water[4] f_water[5] &
+     f_water[6] f_water[7] f_water[8] f_water[9] f_water[10]
+dump_modify drag every v_outstep format float %.17g
+
+compute body all rigid/local_abrade abrade id vx vy vz volume abraded_volume
+dump body all local 1 body.dump c_body[1] c_body[2] c_body[3] c_body[4] c_body[5] c_body[6]
+dump_modify body format float %.17g
+
+# which process holds each atom, and the atom centres for an independent
+# recomputation of A_perp
+dump atoms all custom 1 atoms.dump id mol type proc x y z radius
+dump_modify atoms every v_outstep sort id format float %.17g
+
+run ${nsteps}

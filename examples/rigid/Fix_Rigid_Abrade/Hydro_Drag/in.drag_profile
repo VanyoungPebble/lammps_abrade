@@ -1,0 +1,105 @@
+# Validation test 9 for fix hydro/drag: drag in a velocity profile (flow table).
+# Run by validate_profile.py, which writes the table file next to this input
+# and may set (defaults: profile.txt, 3, 4; changed only for the error cases):
+#   table        name of the flow table file
+#   dx, dz       flow direction
+# Seven stationary gravels sit at different heights y (y is vertical): below
+# the first table height (fluid speed 0), between table heights, and above the
+# last table height (last table speed). The flow direction is oblique in the
+# horizontal xz plane.
+
+###############################################
+# Variable Definitions
+###############################################
+
+variable density equal 1.42                                 # Particle mass density [g/cm^3]
+variable H equal 0.001*(1e+10)                              # Indentation hardness [dyne/cm^2]
+
+# fluid: water in cgs units
+variable rho_f equal 1.0                                    # Fluid density [g/cm^3]
+variable nu_f equal 0.01                                    # Kinematic viscosity [cm^2/s]
+
+variable dt equal 1.0e-5                                    # s
+
+variable table index profile.txt
+variable dx index 3
+variable dz index 4
+
+###############################################
+# Initialisation
+###############################################
+
+units           cgs
+boundary        p p p
+atom_style      hybrid molecular sphere
+dimension       3
+newton          on
+
+region box block -6 6 -2 12 -3 3 units box
+create_box 4 box angle/types 1 extra/angle/per/atom 10
+
+angle_style zero
+angle_coeff *
+
+# bodies 1.6 cm apart (gravel radius < 0.73 cm), so no contacts
+molecule G01 data.Gravel_01
+create_atoms 0 single -4.8 -1.0 0.0 mol G01 2001 rotate  71.0 0.2 1.0 0.5 units box
+create_atoms 0 single -3.2  0.3 0.0 mol G01 2002 rotate 149.0 1.0 1.0 0.0 units box
+create_atoms 0 single -1.6  0.8 0.0 mol G01 2003 rotate  23.0 0.0 1.0 1.0 units box
+create_atoms 0 single  0.0  1.7 0.0 mol G01 2004 rotate  97.0 1.0 0.0 1.0 units box
+create_atoms 0 single  1.6  3.6 0.0 mol G01 2005 rotate 131.0 0.4 0.8 0.3 units box
+create_atoms 0 single  3.2  6.4 0.0 mol G01 2006 rotate  59.0 0.9 0.2 0.7 units box
+create_atoms 0 single  4.8 10.0 0.0 mol G01 2007 rotate  11.0 0.3 0.3 1.0 units box
+
+group owning type 4
+group owned subtract all owning
+
+neighbor 0.2 multi
+comm_modify mode multi vel yes
+neigh_modify collection/type 2 *3, 4
+comm_modify cutoff/multi 1 0.0 cutoff/multi 2 5.0
+neigh_modify exclude molecule/intra all
+neigh_modify exclude group owning owned
+neigh_modify exclude molecule/inter owning
+
+# no contacts; the pair style is needed by rigid/abrade
+pair_style granular
+pair_coeff * * hertz 1e9 0.55 tangential linear_history 1e9 1.0 0.39 damping coeff_restitution limit_damping
+
+timestep ${dt}
+
+###############################################
+# Fix Definitions
+###############################################
+
+# drag only: no gravity, so buoyancy (on by default) must be turned off;
+# shear lift (on by default) is tested separately in in.drag_lift
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow table ${table} dir ${dx} ${dz} &
+          buoyancy no lift no
+
+# stationary: the bodies do not move, so u_rel = fluid velocity at the COM
+fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset stationary drag water
+
+###############################################
+# Output
+###############################################
+
+# per body: 1 body ID, 2 |u_rel|, 3 Re, 4 C_D, 5 phi, 6 phi_perp, 7 A_perp, 8-10 drag force
+dump drag all local 1 drag.dump f_water[1] f_water[2] f_water[3] f_water[4] &
+     f_water[5] f_water[6] f_water[7] f_water[8] f_water[9] f_water[10]
+dump_modify drag format float %.17g
+
+# body COM height, volume and surface area
+compute body all rigid/local_abrade abrade id x y z volume surface_area
+dump body all local 1 body.dump c_body[1] c_body[2] c_body[3] c_body[4] c_body[5] c_body[6]
+dump_modify body format float %.17g
+
+thermo_style custom step
+thermo 1
+
+###############################################
+# Running Simulation
+###############################################
+
+# step 0 has no drag (setup does not call hydro/drag), so run 2 steps
+run 2

@@ -1,0 +1,98 @@
+# Validation test 3 for fix hydro/drag: drag force on a stationary body.
+# Run by validate_drag_force.py, which sets these variables on the command line:
+#   shape        Sphere or Box (reads data.${shape})
+#   ux, uy, uz   flow velocity [cm/s]
+# The body is stationary, so the relative velocity is the flow velocity and
+# the drag force is the same on every step.
+
+###############################################
+# Variable Definitions
+###############################################
+
+variable density equal 1.42                                 # Particle mass density [g/cm^3]
+variable H equal 0.001*(1e+10)                              # Indentation hardness [dyne/cm^2]
+
+# fluid: water in cgs units
+variable rho_f equal 1.0                                    # Fluid density [g/cm^3]
+variable nu_f equal 0.01                                    # Kinematic viscosity [cm^2/s]
+
+variable dt equal 1.0e-5                                    # s
+
+###############################################
+# Initialisation
+###############################################
+
+units           cgs
+boundary        p p p
+atom_style      hybrid molecular sphere
+dimension       3
+newton          on
+
+region box block -5 5 -5 5 -5 5 units box
+create_box 4 box angle/types 1 extra/angle/per/atom 10
+
+angle_style zero
+angle_coeff * 75.0
+
+# no rotation: the body keeps the orientation of its data file
+molecule Body data.${shape}
+create_atoms 0 single 0.0 0.0 0.0 mol Body 1729871 rotate 0 0 0 1 units box
+
+# the body's owning (COM) atom is atom 1
+group owning id 1
+group owned subtract all owning
+set group owning type 4
+
+neighbor 0.2 multi
+comm_modify mode multi vel yes
+neigh_modify collection/type 2 *3, 4
+comm_modify cutoff/multi 1 0.0 cutoff/multi 2 5.0
+neigh_modify exclude molecule/intra all
+neigh_modify exclude group owning owned
+neigh_modify exclude molecule/inter owning
+
+# one body only, so no contacts; the pair style is needed by rigid/abrade
+pair_style granular
+pair_coeff * * hertz 1e9 0.55 tangential linear_history 1e9 1.0 0.39 damping coeff_restitution limit_damping
+
+timestep ${dt}
+
+###############################################
+# Fix Definitions
+###############################################
+
+# no buoyancy (checked in another test), no gravity
+# (buoyancy is on by default and needs gravity, so it must be turned off)
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${ux} ${uy} ${uz} buoyancy no
+
+# stationary: the body does not move, so u_rel = flow on every step
+fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset stationary drag water
+
+###############################################
+# Output
+###############################################
+
+# per body: 1 body ID, 2 |u_rel|, 3 Re, 4 C_D, 5 phi, 6 phi_perp, 7 A_perp, 8-10 drag force
+dump drag all local 1 drag.dump f_water[1] f_water[2] f_water[3] f_water[4] &
+     f_water[5] f_water[6] f_water[7] f_water[8] f_water[9] f_water[10]
+dump_modify drag format float %.17g
+
+# body volume and surface area, the values hydro/drag reads
+compute body all rigid/local_abrade abrade id volume surface_area
+dump body all local 1 body.dump c_body[1] c_body[2] c_body[3]
+dump_modify body format float %.17g
+
+# global vector: total drag force
+fix total all ave/time 1 1 1 f_water[1] f_water[2] f_water[3] file total.txt format " %.17g"
+
+# no temperature in thermo: the default temperature compute fails for the
+# 9-atom box (degrees of freedom < 0 after removing the rigid-body ones)
+thermo_style custom step
+thermo 1
+
+###############################################
+# Running Simulation
+###############################################
+
+# step 0 has no drag (setup does not call hydro/drag), so run 2 steps
+run 2

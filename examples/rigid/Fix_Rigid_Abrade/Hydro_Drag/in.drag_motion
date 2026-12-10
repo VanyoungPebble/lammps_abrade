@@ -1,0 +1,112 @@
+# Validation tests 4-6 for fix hydro/drag: a free body moved by the fluid.
+# Run by validate_motion.py, which sets these variables on the command line:
+#   shape        Sphere or Box (reads data.${shape})
+#   ux, uy, uz   flow velocity [cm/s]
+#   gravity      1: gravity 981 cm/s^2 along -z through rigid/abrade, 0: none
+#   buoyancy     yes or no (yes needs gravity 1)
+#   dt           timestep [s]
+#   nsteps       number of steps
+#   nevery       output every this many steps
+# The body starts at rest, with no contacts.
+
+###############################################
+# Variable Definitions
+###############################################
+
+variable density equal 1.42                                 # Particle mass density [g/cm^3]
+variable H equal 0.001*(1e+10)                              # Indentation hardness [dyne/cm^2]
+
+# fluid: water in cgs units
+variable rho_f equal 1.0                                    # Fluid density [g/cm^3]
+variable nu_f equal 0.01                                    # Kinematic viscosity [cm^2/s]
+
+###############################################
+# Initialisation
+###############################################
+
+units           cgs
+boundary        p p p
+atom_style      hybrid molecular sphere
+dimension       3
+newton          on
+
+region box block -5 5 -5 5 -5 5 units box
+create_box 4 box angle/types 1 extra/angle/per/atom 10
+
+angle_style zero
+angle_coeff * 75.0
+
+# no rotation: the body keeps the orientation of its data file
+molecule Body data.${shape}
+create_atoms 0 single 0.0 0.0 0.0 mol Body 1729871 rotate 0 0 0 1 units box
+
+# the body's owning (COM) atom is atom 1
+group owning id 1
+group owned subtract all owning
+set group owning type 4
+
+neighbor 0.2 multi
+comm_modify mode multi vel yes
+neigh_modify collection/type 2 *3, 4
+comm_modify cutoff/multi 1 0.0 cutoff/multi 2 5.0
+neigh_modify exclude molecule/intra all
+neigh_modify exclude group owning owned
+neigh_modify exclude molecule/inter owning
+
+# one body only, so no contacts; the pair style is needed by rigid/abrade
+pair_style granular
+pair_coeff * * hertz 1e9 0.55 tangential linear_history 1e9 1.0 0.39 damping coeff_restitution limit_damping
+
+timestep ${dt}
+
+###############################################
+# Fix Definitions
+###############################################
+
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${ux} ${uy} ${uz} buoyancy ${buoyancy}
+
+# gravity acts on the bodies only through rigid/abrade, so fix gravity gets
+# an empty group (the same as in the Body_Gravity_Fall example)
+group nobody type 0
+if "${gravity} == 1" then &
+  "fix grav nobody gravity 981.0 vector 0 0 -1" &
+  "fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset gravity grav drag water" &
+else &
+  "fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset drag water"
+
+###############################################
+# Output
+###############################################
+
+# body state from rigid/abrade, including volume, wear energy and abraded
+# volume for test 6 (abraded_volume needs rigid/abrade 25265a1 or later:
+# before that it was not set without the equalise keyword)
+compute body all rigid/local_abrade abrade id mass vx vy vz omegax omegay omegaz &
+        volume surface_area wear_energy abraded_volume
+dump body all local ${nevery} body.dump c_body[1] c_body[2] c_body[3] c_body[4] &
+     c_body[5] c_body[6] c_body[7] c_body[8] c_body[9] c_body[10] c_body[11] c_body[12]
+dump_modify body format float %.17g
+
+# per body: 1 body ID, 2 |u_rel|, 3 Re, 4 C_D, 5 phi, 6 phi_perp, 7 A_perp, 8-10 drag force
+dump drag all local ${nevery} drag.dump f_water[1] f_water[2] f_water[3] f_water[4] &
+     f_water[5] f_water[6] f_water[7] f_water[8] f_water[9] f_water[10]
+dump_modify drag format float %.17g
+
+# global vector: total drag (1-3) and total buoyancy (4-6)
+fix total all ave/time ${nevery} 1 ${nevery} f_water[1] f_water[2] f_water[3] &
+    f_water[4] f_water[5] f_water[6] file total.txt format " %.17g"
+
+# per-atom forces: drag goes to the body only, so these must stay 0 (test 6)
+dump atoms all custom ${nevery} atoms.dump id fx fy fz
+dump_modify atoms sort id format float %.17g
+
+# no temperature in thermo: the default temperature compute fails for the
+# 9-atom box (degrees of freedom < 0 after removing the rigid-body ones)
+thermo_style custom step
+thermo ${nevery}
+
+###############################################
+# Running Simulation
+###############################################
+
+run ${nsteps}
