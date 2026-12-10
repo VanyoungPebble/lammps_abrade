@@ -5927,6 +5927,13 @@ int FixRigidAbrade::pack_forward_comm(int n, int *list, double *buf, int /*pbc_f
     }
 
   } else if (commflag == FULL_BODY) {
+    // stamp owned bodies with this rank before they are copied, so every
+    // ghost copy knows its owner (needed by fix hydro/drag to send atoms
+    // of ghost bodies to the owning process); done here so that it covers
+    // every FULL_BODY communication; ghost copies forwarded in later swaps
+    // keep the owner they were received with
+    for (int ibody = 0; ibody < nlocal_body; ibody++) body[ibody].owner_proc = comm->me;
+
     for (i = 0; i < n; i++) {
       j = list[i];
       if (bodyown[j] < 0)

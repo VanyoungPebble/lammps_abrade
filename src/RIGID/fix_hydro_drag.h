@@ -16,14 +16,16 @@ FixStyle(hydro/drag,FixHydroDrag);
 #include "fix.h"
 
 #include <array>
+#include <string>
 #include <vector>
 
 namespace LAMMPS_NS {
 
-// Hydrodynamic drag (Holzer & Sommerfeld 2008) on fix rigid/abrade bodies.
-// This fix holds the fluid parameters and computes the drag, but it does not act on its own:
+// Hydrodynamic drag (Holzer & Sommerfeld 2008), buoyancy and shear lift
+// (Wiberg & Smith 1985) on fix rigid/abrade bodies.
+// This fix holds the fluid parameters and computes the forces, but it does not act on its own:
 // fix rigid/abrade calls add_body_forces() when it sums body forces, so the
-// drag goes onto each body's COM force and never into the per-atom forces
+// forces go onto each body's COM force and never into the per-atom forces
 // that drive abrasion.
 
 class FixHydroDrag : public Fix {
@@ -40,8 +42,16 @@ class FixHydroDrag : public Fix {
  protected:
   double rho;           // fluid mass density
   double nu;            // fluid kinematic viscosity
-  double flow[3];       // uniform, steady fluid velocity
-  int buoyancy_flag;    // 1 = also add buoyancy, 0 = drag only
+  int buoyancy_flag;    // 1 = also add buoyancy (default), 0 = no buoyancy
+  int lift_flag;        // 1 = also add shear lift (default), 0 = no lift
+  double cl;            // shear lift coefficient C_L (default 0.2)
+
+  // steady fluid velocity, see fluid_velocity()
+
+  int flowstyle;                         // UNIFORM or TABLE
+  double flow[3];                        // UNIFORM: fluid velocity
+  std::vector<double> ytable, utable;    // TABLE: fluid speed utable[i] at height ytable[i]
+  double flowdir[3];                     // TABLE: unit flow direction (in the horizontal xz plane)
 
   // per-body work data, rebuilt at every call of add_body_forces()
 
@@ -54,14 +64,23 @@ class FixHydroDrag : public Fix {
   };
   std::vector<BodyData> bodydata;    // one entry per body owned by this process
 
+  // MPI: surface atoms that are local here but belong to a body owned by
+  // another process are sent to that process (see collect_projected_points())
+  // counts and offsets are in doubles, one entry per process
+  std::vector<int> sendcounts, recvcounts, senddispls, recvdispls, sendnext;
+  std::vector<double> sendbuf, recvbuf;
+
   // output
-  // global vector: total drag force (3), total buoyancy force (3)
+  // global vector: total drag force (3), total buoyancy force (3), total lift force (1, y)
   // local array: one row per owned body, see add_body_forces()
 
-  double ftotal[6], ftotal_all[6];    // this process / summed over all processes
+  double ftotal[7], ftotal_all[7];    // this process / summed over all processes
   int force_flag;                     // 1 if ftotal_all is up to date
   int nmax;                           // rows allocated in array_local
 
+  void read_table(const std::string &);
+  void fluid_velocity(const double *, double *) const;
+  double table_speed(double) const;
   void collect_projected_points(class FixRigidAbrade *);
 };
 

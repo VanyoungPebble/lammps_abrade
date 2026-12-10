@@ -156,6 +156,9 @@ private:
   struct Body {
     int natoms;            // total number of atoms in body
     int ilocal;            // index of owning atom
+    int owner_proc;        // rank that owns the body, set for owned bodies when bodies are
+                           // forward communicated (FULL_BODY) so ghost copies carry it;
+                           // only read on ghost copies (fix hydro/drag)
     double mass;           // total mass of body
     double volume;         // total volume of body
     double initial_volume; // starting volume of the body

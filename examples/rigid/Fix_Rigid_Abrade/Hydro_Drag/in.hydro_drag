@@ -67,7 +67,9 @@ timestep ${dt}
 ###############################################
 
 # fluid parameters; the fix is named "water" here, any ID works
-fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0
+# no gravity in this example, so buoyancy (on by default) must be turned off;
+# shear lift (on by default) is 0 in uniform flow
+fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0 buoyancy no
 
 # "drag water" tells rigid/abrade to add the drag of fix "water" to each body
 # "offset" is needed with drag: hydro/drag takes d from the body volume (the
@@ -76,16 +78,17 @@ fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0
 fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset drag water
 
 # To add gravity and buoyancy, define a gravity fix, reference it with the
-# gravity keyword of rigid/abrade, and switch buoyancy on:
+# gravity keyword of rigid/abrade, and drop "buoyancy no" (buoyancy is on by default):
 #   fix grav none gravity 981.0 vector 0 0 -1
-#   fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0 buoyancy yes
+#   fix water all hydro/drag rho ${rho_f} nu ${nu_f} flow ${u_f} 0.0 0.0
 #   fix abrade all rigid/abrade ${H} 0.25 ${density} molecule normals offset gravity grav drag water
 
 ###############################################
 # Output
 ###############################################
 
-# global: total drag force (f_water[1-3]) and total buoyancy force (f_water[4-6])
+# global: total drag force (f_water[1-3]), total buoyancy force (f_water[4-6])
+#   and total lift force (f_water[7], 0 in uniform flow)
 thermo_style custom step time f_water[1] f_water[2] f_water[3]
 thermo 5000
 
